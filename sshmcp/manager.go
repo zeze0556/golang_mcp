@@ -26,6 +26,8 @@ type ServerManager struct {
 	maxOutput  int           // 单条命令输出采集上限（字节）
 	knownHosts string        // known_hosts 文件路径
 	localRead  LocalReadConfig
+	// insecureIgnoreHostKey 全局主机密钥校验开关；server 级显式配置优先。
+	insecureIgnoreHostKey bool
 }
 
 // NewServerManager 从配置创建服务器管理器。
@@ -45,8 +47,9 @@ func NewServerManager(cfg Config, cfgPath string) *ServerManager {
 		cfgPath:    cfgPath,
 		cmdTimeout: cmdTimeout,
 		maxOutput:  maxOutput,
-		knownHosts: cfg.KnownHostsPath,
-		localRead:  cfg.LocalRead,
+		knownHosts:            cfg.KnownHostsPath,
+		localRead:             cfg.LocalRead,
+		insecureIgnoreHostKey: cfg.InsecureIgnoreHostKey,
 	}
 }
 
@@ -81,15 +84,17 @@ func (sm *ServerManager) Reload() error {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 	sm.configs = newCfg.Servers
-	// 清空已缓存的连接，强制按新配置惰性重建（地址/密钥可能已变更）
+	sm.knownHosts = newCfg.KnownHostsPath
+	sm.insecureIgnoreHostKey = newCfg.InsecureIgnoreHostKey
+	// 清空已缓存的连接，强制按新配置惰性重建（地址/密钥/校验策略可能已变更）
 	sm.clients = make(map[string]*SSHClient)
 	return nil
 }
 
-// buildHostKeyCallback 构造 SSH 主机密钥校验回调。
-//   - insecure=true：直接返回 InsecureIgnoreHostKey（跳过校验，存在中间人风险）
+// buildHostKeyCallback 构造 SSH 主机密钥校验回调（insecure 已由调用方按 server>全局 优先级解析）。
+//   - insecure=true：直接返回 ssh.InsecureIgnoreHostKey（跳过校验，存在中间人风险）
 //   - insecure=false（默认）：使用 known_hosts 进行严格校验；文件不存在/不可读时
-//     返回一个失败关闭的回调，强制用户先准备 known_hosts 或显式 insecure_ignore_host_key: true
+//     返回一个失败关闭的回调，强制用户先准备 known_hosts 或显式设置跳过校验开关
 func buildHostKeyCallback(knownHostsPath string, insecure bool) ssh.HostKeyCallback {
 	if insecure {
 		return ssh.InsecureIgnoreHostKey()
@@ -147,12 +152,16 @@ func (sm *ServerManager) GetClient(name string) (*SSHClient, error) {
 		return nil, fmt.Errorf("解析 SSH 密钥失败: %w", err)
 	}
 
+	// 主机密钥校验策略：server 级显式配置（含 false）优先，未配置才继承全局开关。
+	insecure := sm.insecureIgnoreHostKey
+	if cfg.InsecureIgnoreHostKey != nil {
+		insecure = *cfg.InsecureIgnoreHostKey
+	}
 	// 创建 SSH 配置
 	sshConfig := &ssh.ClientConfig{
 		User: cfg.User,
 		Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
-		// 默认走 known_hosts 严格校验；仅当该服务器显式 insecure_ignore_host_key: true 时才跳过。
-		HostKeyCallback: buildHostKeyCallback(sm.knownHosts, cfg.InsecureIgnoreHostKey),
+		HostKeyCallback: buildHostKeyCallback(sm.knownHosts, insecure),
 		Timeout:         sshHandshakeTimeout, // 建连超时，避免握手卡死
 	}
 

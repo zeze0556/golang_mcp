@@ -124,8 +124,13 @@ knowledge_base:
     # - token: "another-random-token"
     #   scopes: ["hr"]
 
+# 全局 SSH 主机密钥校验开关：true 时所有服务器默认跳过 known_hosts 校验（存在中间人风险，仅建议内网）。
+# 优先级：server 条目若显式设置 insecure_ignore_host_key（含 false），以 server 为准；
+#         未设置的 server 才继承此全局值。默认 false（严格校验）。
+insecure_ignore_host_key: false
+
 # known_hosts 文件路径（全局）；为空时回退到 ~/.ssh/known_hosts。
-# 仅当所有服务器都未设置 insecure_ignore_host_key 时生效。
+# 仅在 host key 校验启用时生效（即全局开关为 false 且对应 server 未跳过校验）。
 known_hosts_path: ""
 
 
