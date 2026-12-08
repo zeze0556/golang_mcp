@@ -10,7 +10,6 @@
 
 # ---------------- 阶段 1: 编译 ----------------
 # 注意: go.mod 声明 go >= 1.26.4，必须用不低于此版本的标签。
-# 若构建报 "go.mod requires go >= 1.26.4"，把下面改为 golang:1.26.4 或更高。
 FROM golang:1.26.4 AS builder
 
 # 静态编译：不依赖宿主机 libc，alpine/distroless 都能跑
@@ -24,8 +23,10 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 
-# 再拷源码（当前项目仅 main.go 一个源文件）
-COPY main.go ./
+# 再拷全部源码：main.go 依赖 kb/ 与 sshmcp/ 两个本地包。
+# 用整目录拷贝而非逐文件列举，新增 Go 包时无需再改 Dockerfile；
+# 敏感文件（config.yaml、私钥、.env、.git）已由 .dockerignore 排除。
+COPY . .
 
 # 编译产物（去掉调试信息、路径，进一步瘦身）
 RUN go build -trimpath -ldflags="-s -w" -o /out/ssh-mcp-server .

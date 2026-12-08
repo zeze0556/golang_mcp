@@ -23,9 +23,11 @@ type SSHConfig struct {
 	KeyPath     string `yaml:"key_path,omitempty"`
 	KeyContent  string `yaml:"key_content,omitempty"`
 	Description string `yaml:"description,omitempty"` // 描述信息，方便 AI 理解用途
-	// InsecureIgnoreHostKey 为 true 时关闭 SSH 主机密钥校验（等价于 ssh.InsecureIgnoreHostKey，存在中间人风险）。
-	// 默认 false：走 known_hosts 校验，校验失败（未知/变更主机）将拒绝连接。
-	InsecureIgnoreHostKey bool `yaml:"insecure_ignore_host_key,omitempty"`
+	// InsecureIgnoreHostKey 控制是否跳过 SSH 主机密钥校验（等价于 ssh.InsecureIgnoreHostKey，存在中间人风险）。
+	// 三态语义：nil=未配置，继承全局 Config.InsecureIgnoreHostKey；
+	//          true=跳过校验；false=强制走 known_hosts 校验（可覆盖全局 true）。
+	// 全局缺省且本项缺省时为 false（严格校验）。
+	InsecureIgnoreHostKey *bool `yaml:"insecure_ignore_host_key,omitempty"`
 }
 
 // ToolValidation MCP 工具参数校验配置
@@ -123,8 +125,12 @@ type Config struct {
 	Command        CommandConfig        `yaml:"command,omitempty"`         // 命令执行超时/输出上限
 	LocalRead      LocalReadConfig      `yaml:"local_read,omitempty"`      // 本地文件读取白名单
 	KnowledgeBase  KnowledgeBaseConfig  `yaml:"knowledge_base,omitempty"`  // 知识库子系统（v1）
+	// InsecureIgnoreHostKey 全局主机密钥校验开关：true 时所有服务器默认跳过校验（存在中间人风险，仅建议内网）。
+	// 单个 server 条目若显式设置了 insecure_ignore_host_key（含 false），以该 server 配置为准；
+	// 未设置（nil）的 server 才继承此全局值。默认 false（严格校验）。
+	InsecureIgnoreHostKey bool `yaml:"insecure_ignore_host_key,omitempty"`
 	// KnownHostsPath 全局 known_hosts 文件路径；为空时回退到 ~/.ssh/known_hosts。
-	// 仅当所有服务器都未设置 insecure_ignore_host_key 时生效。
+	// 仅在 host key 校验启用时生效（即全局开关为 false 且对应 server 未跳过校验）。
 	KnownHostsPath string `yaml:"known_hosts_path,omitempty"`
 }
 
