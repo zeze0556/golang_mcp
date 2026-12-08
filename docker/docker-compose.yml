@@ -15,8 +15,8 @@
 services:
   mcp:
     build:
-      context: ..            # 项目根目录作为构建上下文
-      dockerfile: Dockerfile # 即 docker/Dockerfile
+      context: .. # 项目根目录作为构建上下文
+      dockerfile: docker/Dockerfile # 即 docker/Dockerfile
     image: multi-ssh-mcp:local
     container_name: multi-ssh-mcp
     restart: unless-stopped
